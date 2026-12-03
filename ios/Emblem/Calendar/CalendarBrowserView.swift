@@ -50,6 +50,7 @@ struct CalendarBrowserView<Response: View>: View {
             .zIndex(1)
             ZStack {
                 periodPager
+                    .scrollDisabled(CalendarAgendaFeed.shared.stretch.isActive)
                     .id(epoch)
                     .transition(entrance)
             }

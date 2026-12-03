@@ -14,7 +14,7 @@ Emblem is an iPhone assistant that answers with native pages. Ask about a trip a
 - **It asks before it guesses.** When a request is open-ended, a sheet of quick questions comes first.
 - **Map lens.** Pick an area by moving the map under a glass lens.
 - **Voice.** Hold the mic and a glass wave rises while you speak. Slide up to keep listening hands-free.
-- **Calendar you can tap into.** Your iPhone calendar, Reminders and Google Calendar in one place, by day, week or month. It shows your free time, and every event opens into its own page with timing, a map and what to do next. Add events and to-dos from the dock.
+- **Calendar you can tap into.** Your iPhone calendar, Reminders and Google Calendar in one place, by day, week or month. It shows your free time, and every event opens into its own page with timing, a map and what to do next. Add events and to-dos from the dock, and stretch an event to clear what's under it.
 - **Weather.** One card with the current conditions, the hours ahead and the week. Tap a day to see its hours.
 - **Anodized themes.** Light or dark, with accent colors like Aluminum, Space Black, Blue and Purple.
 - **Connectors.** Gmail and Google Calendar through Composio. Apple Calendar, Reminders and Apple Music on the phone.

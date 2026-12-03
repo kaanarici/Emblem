@@ -217,7 +217,20 @@ struct CalendarDockAccessory: View {
 
     var body: some View {
         Group {
-            if let result = feed.result {
+            if let receipt = CalendarStretchCopy.receipt(feed.stretch, calendar: calendar) {
+                VStack(spacing: 14) {
+                    Text(receipt)
+                        .font(.system(size: 17))
+                        .foregroundStyle(Theme.inkSecondary)
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("calendar-stretch-receipt")
+                    if case .committed(let plan) = feed.stretch {
+                        CalendarPill(title: "Undo") { feed.send(.undo(plan.id)) }
+                    }
+                }
+                .padding(.horizontal, CalendarMetrics.edge)
+                .transition(.opacity.combined(with: .offset(y: 8)))
+            } else if let result = feed.result {
                 VStack(spacing: 14) {
                     Text(sentence(result.draft))
                         .font(.system(size: 17))
@@ -246,6 +259,13 @@ struct CalendarDockAccessory: View {
             }
         }
         .animation(.smooth(duration: 0.3), value: feed.result)
+        .animation(.smooth(duration: 0.3).delay(feed.stretch.receiptID == nil ? 0 : 0.15), value: feed.stretch.receiptID)
+        .task(id: feed.stretch.receiptID) {
+            guard let id = feed.stretch.receiptID else { return }
+            let failed = if case .failed = feed.stretch { true } else { false }
+            guard (try? await Task.sleep(for: .seconds(failed ? 4 : 8))) != nil else { return }
+            feed.send(.expire(id))
+        }
         .task(id: feed.result?.draft.id) {
             guard let id = feed.result?.draft.id, (try? await Task.sleep(for: .seconds(8))) != nil,
                   feed.result?.draft.id == id else { return }

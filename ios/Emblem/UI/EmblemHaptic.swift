@@ -16,4 +16,6 @@ enum EmblemHaptic {
     static let allCorrect = SensoryFeedback.success
     static let needsAnswer = SensoryFeedback.warning
     static let failed = SensoryFeedback.error
+    static let stretchCollide = SensoryFeedback.impact(weight: .medium)
+    static let stretchWall = SensoryFeedback.impact(flexibility: .rigid, intensity: 0.8)
 }

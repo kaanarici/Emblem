@@ -86,8 +86,11 @@ struct CalendarDayTimeline: View {
         let feed = actions.feed
         let now = feed.now
         let today = period.interval.holds(now)
-        let plan = CalendarDayPlan(events: feed.events(in: period.interval), todos: feed.todos(in: period.interval),
-                                   draft: feed.draft, day: period.interval, calendar: calendar, now: now)
+        let events = feed.events(in: period.interval)
+        let day = CalendarStretchDay(events: events, interval: period.interval, calendar: calendar, now: now)
+        let plan = CalendarDayPlan(events: feed.agenda(events), todos: feed.todos(in: period.interval),
+                                   draft: feed.draft, held: feed.held, day: period.interval, calendar: calendar,
+                                   now: now)
         let earlier: [CalendarDayPlan.Item] = today && !showsEarlier
             ? Array(plan.items.prefix(while: { $0.end <= now })) : []
         let items = plan.isEmpty ? [] : Array(plan.items.dropFirst(earlier.count))
@@ -125,7 +128,7 @@ struct CalendarDayTimeline: View {
                     }
                     VStack(spacing: 0) {
                         ForEach(items) { item in
-                            itemView(item, plan: plan, calendar: calendar, now: today ? now : nil)
+                            itemView(item, plan: plan, day: day, now: today ? now : nil)
                                 .overlay(alignment: .topLeading) {
                                     if let marker, marker.id == item.id {
                                         GeometryReader { geometry in
@@ -135,6 +138,8 @@ struct CalendarDayTimeline: View {
                                     }
                                 }
                                 .id(item.id)
+                                .zIndex(flies(item) ? 2 : lifts(item) ? 1 : 0)
+                                .transition(flies(item) || tucks(item) ? .identity : .opacity)
                         }
                     }
                     .padding(.top, earlier.isEmpty && plan.anytime.isEmpty && !plan.anytimeDraft ? 0 : 8)
@@ -159,6 +164,8 @@ struct CalendarDayTimeline: View {
                 .padding(.bottom, 200)
             }
             .scrollIndicators(.hidden)
+            .scrollDisabled(feed.stretch.isActive)
+            .sensoryFeedback(trigger: feed.stretchPulse) { _, pulse in pulse.feedback }
             .onAppear {
                 guard !positioned else { return }
                 positioned = true
@@ -186,16 +193,32 @@ struct CalendarDayTimeline: View {
     }
 
     @ViewBuilder
-    private func itemView(_ item: CalendarDayPlan.Item, plan: CalendarDayPlan, calendar: Calendar,
+    private func itemView(_ item: CalendarDayPlan.Item, plan: CalendarDayPlan, day: CalendarStretchDay,
                           now: Date?) -> some View {
+        let calendar = day.calendar
         switch item {
         case .events(let events):
             VStack(spacing: 0) {
                 ForEach(events) { event in
+                    let emphasized = event.id == plan.nextID
+                        && now.flatMap { CalendarClock.countdown(for: event, now: $0) } != nil
+                    let feed = actions.feed
                     CalendarEventButton(event: event, actions: actions) {
-                        CalendarEventRow(event: event, calendar: calendar, now: now,
-                                         emphasized: event.id == plan.nextID
-                                            && now.flatMap { CalendarClock.countdown(for: event, now: $0) } != nil)
+                        if event.movable(now: day.now) {
+                            CalendarStretchRow(event: event, day: day, feed: feed, namespace: actions.namespace,
+                                               now: now, emphasized: emphasized)
+                        } else {
+                            CalendarEventRow(event: event, calendar: calendar, now: now, emphasized: emphasized)
+                                .overlay(alignment: .topTrailing) { CalendarStretchLock(locked: feed.wallID(event.id)) }
+                        }
+                    }
+                    .matchedGeometryEffect(id: "stretch:" + event.id, in: actions.namespace,
+                                           isSource: feed.landing?.plan.moves.contains { $0.event.id == event.id } ?? false)
+                    .accessibilityActions {
+                        if event.movable(now: day.now) {
+                            Button("Extend 30 minutes") { feed.extend(event, by: 2, in: day) }
+                            Button("Extend 1 hour") { feed.extend(event, by: 4, in: day) }
+                        }
                     }
                 }
             }
@@ -210,6 +233,22 @@ struct CalendarDayTimeline: View {
         case .free(let slot):
             CalendarFreeBand(slot: slot, calendar: calendar) { actions.feed.propose(slot) }
         }
+    }
+
+    private func flies(_ item: CalendarDayPlan.Item) -> Bool {
+        guard case .events(let events) = item, let moves = actions.feed.landing?.plan.moves else { return false }
+        return events.contains { event in moves.contains { $0.event.id == event.id } }
+    }
+
+    private func tucks(_ item: CalendarDayPlan.Item) -> Bool {
+        guard case .events(let events) = item, let steps = actions.feed.stretch.draft?.steps else { return false }
+        return events.contains { event in steps.contains { $0.contains { $0.event.id == event.id } } }
+    }
+
+    private func lifts(_ item: CalendarDayPlan.Item) -> Bool {
+        guard case .events(let events) = item,
+              let id = actions.feed.stretch.draft?.event.id ?? actions.feed.landing?.plan.event.id else { return false }
+        return events.contains { $0.id == id }
     }
 
     private func follow(_ url: URL, plan: CalendarDayPlan, proxy: ScrollViewProxy) -> OpenURLAction.Result {

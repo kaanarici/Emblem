@@ -7,7 +7,7 @@ struct CalendarAgendaEvent: Identifiable, Hashable {
         case google(account: String, url: URL?)
     }
 
-    let id: String
+    var id: String
     var title: String
     var place: String?
     var start: Date
@@ -15,6 +15,7 @@ struct CalendarAgendaEvent: Identifiable, Hashable {
     var isAllDay = false
     var tint: Color
     var attendees: [String] = []
+    var invited = false
     var source: Source
     var externalID: String?
 
@@ -69,6 +70,10 @@ final class CalendarAgendaFeed {
     private var todoDays: [DateInterval: [CalendarAgendaTodo]] = [:]
     var draft: CalendarDraft?
     var result: CalendarAddResult?
+    private(set) var stretch = CalendarStretchPhase.idle
+    private(set) var landing: CalendarStretchLanding?
+    private(set) var stretchPulse = CalendarStretchPulse()
+    private var stretchOverlay: [CalendarStretchChange] = []
     var writeError: String?
     var openingEventID: String?
     var transitionAnchor = UUID()
@@ -123,11 +128,11 @@ final class CalendarAgendaFeed {
 
     func events(in interval: DateInterval) -> [CalendarAgendaEvent] {
         _ = revision
-        let local = deviceDays[interval] ?? {
+        let local = (deviceDays[interval] ?? {
             let loaded = device.events(in: interval)
             deviceDays[interval] = loaded
             return loaded
-        }()
+        }()).map { CalendarStretchChange.alias($0, in: stretchOverlay) }
         var seen = Set(local.compactMap(\.dedupeKey))
         let remote = (google + added).filter { event in
             guard event.end > interval.start, event.start < interval.end else { return false }
@@ -334,6 +339,81 @@ final class CalendarAgendaFeed {
         _ = device.delete(event)
         withAnimation(.smooth(duration: 0.35)) { invalidate() }
     }
+
+    func send(_ input: CalendarStretchInput) {
+        let (next, effects) = CalendarStretch.reduce(stretch, input)
+        if case .press = input, next.isActive {
+            result = nil
+            landing = nil
+            stretchOverlay = []
+        }
+        if case .applying(let plan) = next, stretch.isActive {
+            withAnimation(CalendarStretch.Metrics.settle) {
+                landing = CalendarStretchLanding(plan: plan)
+                stretch = next
+            }
+        } else if next.isActive, next.draft?.moves.map(\.event.id) != stretch.draft?.moves.map(\.event.id) {
+            withAnimation(CalendarStretch.Metrics.collapse) { stretch = next }
+        } else {
+            stretch = next
+        }
+        if case .expire = input, next == .idle {
+            landing = nil
+            stretchOverlay = []
+        }
+        effects.forEach(run)
+    }
+
+    private func run(_ effect: CalendarStretchEffect) {
+        switch effect {
+        case .apply(let plan): commit(plan)
+        case .compensate(let plan): compensate(plan)
+        case .tick, .collide, .wall, .success, .failure: stretchPulse = stretchPulse.next(effect)
+        }
+    }
+
+    private func commit(_ plan: CalendarStretchPlan) {
+        let changes = CalendarStretchChange.forward(plan)
+        guard device.reschedule(changes, skipStale: false) != nil else {
+            withAnimation(CalendarStretch.Metrics.flight) { landing = nil }
+            send(.applyFailed(plan.id))
+            return
+        }
+        stretchOverlay = changes
+        invalidate()
+        send(.applied(plan.id))
+        AccessibilityNotification.Announcement(CalendarStretchCopy.announcement(plan, calendar: .current)).post()
+        Task { await land(plan) }
+    }
+
+    private func land(_ plan: CalendarStretchPlan) async {
+        try? await Task.sleep(for: .seconds(0.22))
+        guard !plan.moves.isEmpty else {
+            if landing?.plan.id == plan.id { withAnimation(CalendarStretch.Metrics.flight) { landing?.open = false } }
+            return
+        }
+        for (index, move) in plan.moves.reversed().enumerated() {
+            if index > 0 { try? await Task.sleep(for: .seconds(CalendarStretch.Metrics.stagger)) }
+            guard landing?.plan.id == plan.id else { return }
+            withAnimation(CalendarStretch.Metrics.flight) {
+                landing?.landed.insert(move.event.id)
+                landing?.open = false
+            }
+        }
+    }
+
+    private func compensate(_ plan: CalendarStretchPlan) {
+        let changes = CalendarStretchChange.forward(plan).map(\.reversed)
+        let skipped = device.reschedule(changes, skipStale: true)
+        withAnimation(CalendarStretch.Metrics.flight) {
+            landing = nil
+            if skipped != nil {
+                stretchOverlay = changes
+                invalidate()
+            }
+        }
+        send(.compensated(plan.id, skipped: skipped?.count ?? changes.count))
+    }
 }
 
 struct CalendarDayPlan {
@@ -380,7 +460,7 @@ struct CalendarDayPlan {
     let isEmpty: Bool
 
     init(events: [CalendarAgendaEvent], todos: [CalendarAgendaTodo] = [], draft: CalendarDraft? = nil,
-         day: DateInterval, calendar: Calendar, now: Date) {
+         held: [DateInterval] = [], day: DateInterval, calendar: Calendar, now: Date) {
         allDay = events.filter(\.isAllDay)
         anytime = todos.filter { !$0.timed }
         let drafted = draft.flatMap { day.holds($0.start) ? $0 : nil }
@@ -400,8 +480,8 @@ struct CalendarDayPlan {
         }
         if let drafted, !anytimeDraft { entries.append(.draft(drafted)) }
         entries.sort { $0.start < $1.start }
-        let open = calendar.date(byAdding: .hour, value: 8, to: day.start) ?? day.start
-        let close = calendar.date(byAdding: .hour, value: 21, to: day.start) ?? day.end
+        let window = Self.window(day, calendar: calendar)
+        let open = window.start, close = window.end
         var items: [Item] = []
         func free(from: Date, to: Date) {
             let start = max(from, open, now), stop = min(to, close)
@@ -410,10 +490,11 @@ struct CalendarDayPlan {
                                                 trailing: stop == close)))
         }
         var cursor = open
-        for entry in entries {
-            free(from: cursor, to: entry.start)
-            items.append(entry)
-            cursor = max(cursor, entry.end)
+        let spans = entries.map { ($0.start, $0.end, Optional($0)) } + held.map { ($0.start, $0.end, nil) }
+        for (start, end, entry) in spans.sorted(by: { $0.0 < $1.0 }) {
+            free(from: cursor, to: start)
+            if let entry { items.append(entry) }
+            cursor = max(cursor, end)
         }
         free(from: cursor, to: close)
         for todo in todos.filter(\.timed) {
@@ -428,6 +509,12 @@ struct CalendarDayPlan {
         guard let item = items.first(where: { $0.end > now }) else { return (last.id, 1) }
         if case .events = item, item.start < now { return nil }
         return (item.id, 0)
+    }
+
+    static func window(_ day: DateInterval, calendar: Calendar) -> DateInterval {
+        let open = calendar.date(byAdding: .hour, value: 8, to: day.start) ?? day.start
+        let close = calendar.date(byAdding: .hour, value: 21, to: day.start) ?? day.end
+        return DateInterval(start: open, end: max(open, close))
     }
 
     static func largestFree(_ events: [CalendarAgendaEvent], day: DateInterval, calendar: Calendar,

@@ -9,6 +9,9 @@ extension RootView {
             store.pages = [Self.quietHome()]
         }
         showQuestionFixture()
+        if ProcessInfo.processInfo.environment["EMBLEM_CALENDAR_DEMO"] != nil {
+            await CalendarDemoDay.seed(CalendarAgendaFeed.shared)
+        }
         if let variant = ProcessInfo.processInfo.environment["EMBLEM_AREA_FIXTURE"] {
             Task { await ConversationHistory.shared.load() }
             store.pages = [Self.quietHome(), Self.areaFixture(sheet: variant == "sheet")]
