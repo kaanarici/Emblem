@@ -139,7 +139,7 @@ struct CalendarDayTimeline: View {
                                 }
                                 .id(item.id)
                                 .zIndex(flies(item) ? 2 : lifts(item) ? 1 : 0)
-                                .transition(flies(item) || tucks(item) ? .identity : .opacity)
+                                .transition(flies(item) && !reduceMotion || tucks(item) ? .identity : .opacity)
                         }
                     }
                     .padding(.top, earlier.isEmpty && plan.anytime.isEmpty && !plan.anytimeDraft ? 0 : 8)

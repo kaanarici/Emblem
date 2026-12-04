@@ -139,7 +139,7 @@ enum CalendarStretch {
         let displaced = Set(colliding.map(\.id))
         var busy = timed.filter { !displaced.contains($0.id) }.map(\.interval)
         busy.append(DateInterval(start: event.start, end: end))
-        let earliest = ceilQuarter(end, calendar: day.calendar)
+        let earliest = max(ceilQuarter(end, calendar: day.calendar), window.start)
         var moves: [CalendarStretchMove] = []
         for meeting in colliding {
             var slot = DateInterval(start: earliest, duration: meeting.interval.duration)
@@ -164,6 +164,11 @@ enum CalendarStretch {
             case .blocked(let wall): return (steps, wall)
             }
         }
+    }
+
+    static func landings(_ plan: CalendarStretchPlan, reduceMotion: Bool) -> [[String]] {
+        let ids = plan.moves.reversed().map(\.event.id)
+        return reduceMotion ? [ids] : ids.map { [$0] }
     }
 
     static func reduce(_ phase: CalendarStretchPhase, _ input: CalendarStretchInput)

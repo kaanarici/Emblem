@@ -345,15 +345,14 @@ final class CalendarAgendaFeed {
         if case .press = input, next.isActive {
             result = nil
             landing = nil
-            stretchOverlay = []
         }
         if case .applying(let plan) = next, stretch.isActive {
-            withAnimation(CalendarStretch.Metrics.settle) {
+            withAnimation(motion(CalendarStretch.Metrics.settle)) {
                 landing = CalendarStretchLanding(plan: plan)
                 stretch = next
             }
         } else if next.isActive, next.draft?.moves.map(\.event.id) != stretch.draft?.moves.map(\.event.id) {
-            withAnimation(CalendarStretch.Metrics.collapse) { stretch = next }
+            withAnimation(motion(CalendarStretch.Metrics.collapse)) { stretch = next }
         } else {
             stretch = next
         }
@@ -362,6 +361,15 @@ final class CalendarAgendaFeed {
             stretchOverlay = []
         }
         effects.forEach(run)
+    }
+
+    private func motion(_ animation: Animation) -> Animation {
+        UIAccessibility.isReduceMotionEnabled ? CalendarMotion.settle(true) : animation
+    }
+
+    private func overlay(_ changes: [CalendarStretchChange]) {
+        stretchOverlay = changes + stretchOverlay.filter { old in !changes.contains { $0.id == old.id } }
+        invalidate()
     }
 
     private func run(_ effect: CalendarStretchEffect) {
@@ -375,12 +383,11 @@ final class CalendarAgendaFeed {
     private func commit(_ plan: CalendarStretchPlan) {
         let changes = CalendarStretchChange.forward(plan)
         guard device.reschedule(changes, skipStale: false) != nil else {
-            withAnimation(CalendarStretch.Metrics.flight) { landing = nil }
+            withAnimation(motion(CalendarStretch.Metrics.flight)) { landing = nil }
             send(.applyFailed(plan.id))
             return
         }
-        stretchOverlay = changes
-        invalidate()
+        overlay(changes)
         send(.applied(plan.id))
         AccessibilityNotification.Announcement(CalendarStretchCopy.announcement(plan, calendar: .current)).post()
         Task { await land(plan) }
@@ -389,14 +396,15 @@ final class CalendarAgendaFeed {
     private func land(_ plan: CalendarStretchPlan) async {
         try? await Task.sleep(for: .seconds(0.22))
         guard !plan.moves.isEmpty else {
-            if landing?.plan.id == plan.id { withAnimation(CalendarStretch.Metrics.flight) { landing?.open = false } }
+            if landing?.plan.id == plan.id { withAnimation(motion(CalendarStretch.Metrics.flight)) { landing?.open = false } }
             return
         }
-        for (index, move) in plan.moves.reversed().enumerated() {
+        let groups = CalendarStretch.landings(plan, reduceMotion: UIAccessibility.isReduceMotionEnabled)
+        for (index, ids) in groups.enumerated() {
             if index > 0 { try? await Task.sleep(for: .seconds(CalendarStretch.Metrics.stagger)) }
             guard landing?.plan.id == plan.id else { return }
-            withAnimation(CalendarStretch.Metrics.flight) {
-                landing?.landed.insert(move.event.id)
+            withAnimation(motion(CalendarStretch.Metrics.flight)) {
+                landing?.landed.formUnion(ids)
                 landing?.open = false
             }
         }
@@ -405,12 +413,9 @@ final class CalendarAgendaFeed {
     private func compensate(_ plan: CalendarStretchPlan) {
         let changes = CalendarStretchChange.forward(plan).map(\.reversed)
         let skipped = device.reschedule(changes, skipStale: true)
-        withAnimation(CalendarStretch.Metrics.flight) {
+        withAnimation(motion(CalendarStretch.Metrics.flight)) {
             landing = nil
-            if skipped != nil {
-                stretchOverlay = changes
-                invalidate()
-            }
+            if skipped != nil { overlay(changes) }
         }
         send(.compensated(plan.id, skipped: skipped?.count ?? changes.count))
     }

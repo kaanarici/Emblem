@@ -114,6 +114,19 @@ final class CalendarStretchTests: XCTestCase {
         XCTAssertEqual(walk.wall, .noRoom)
     }
 
+    func testMeetingsPushedBeforeEightLandAtEight() throws {
+        let early = event("Early", 6, 0, 60)
+        let events = [early, event("Gym", 7, 15, 30)]
+        let moved = try moves(CalendarStretch.plan(stretching: early, to: at(7, 30), in: day(events)))
+        XCTAssertEqual(moved.map(\.to.start), [at(8)])
+    }
+
+    func testReduceMotionLandsEveryMeetingAtOnce() throws {
+        let plan = try XCTUnwrap(released(quarters: 8).1)
+        XCTAssertEqual(CalendarStretch.landings(plan, reduceMotion: true), [["1:1 with Priya", "Vendor call"]])
+        XCTAssertEqual(CalendarStretch.landings(plan, reduceMotion: false), [["1:1 with Priya"], ["Vendor call"]])
+    }
+
     func testEdgeLeansIntoQuarterHours() {
         for step in 0...16 {
             let raw = CGFloat(step) * Self.quarter / 2

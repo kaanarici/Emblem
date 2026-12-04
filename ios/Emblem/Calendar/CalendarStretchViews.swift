@@ -90,7 +90,7 @@ extension CalendarAgendaFeed {
 
     func extend(_ event: CalendarAgendaEvent, by quarters: Int, in day: CalendarStretchDay) {
         send(.press(event, day))
-        guard let draft = stretch.draft else { return }
+        guard let draft = stretch.draft, draft.event.id == event.id else { return }
         guard draft.maxQuarter >= quarters else {
             send(.cancel)
             AccessibilityNotification.Announcement(CalendarStretchCopy.blocked(draft.wall)).post()
@@ -210,7 +210,7 @@ struct CalendarStretchRow: View {
             .overlay { Circle().strokeBorder(event.tint, lineWidth: 2.5) }
             .frame(width: 12, height: 12)
             .shadow(color: .black.opacity(0.2), radius: 1.5, y: 1)
-            .scaleEffect(visible ? 1 : 0.6)
+            .scaleEffect(visible || reduceMotion ? 1 : 0.6)
             .opacity(visible ? 1 : 0)
             .animation(.easeOut(duration: 0.18), value: visible)
             .offset(x: Self.knob.x - 6, y: 6 - Self.knob.y)
@@ -239,7 +239,7 @@ struct CalendarStretchRow: View {
         VStack(spacing: 6) {
             ForEach(moves, id: \.event.id) { move in
                 CalendarStretchChip(move: move, calendar: day.calendar)
-                    .matchedGeometryEffect(id: (feed.landing == nil ? "tuck:" : "stretch:") + move.event.id,
+                    .matchedGeometryEffect(id: (feed.landing == nil || reduceMotion ? "tuck:" : "stretch:") + move.event.id,
                                            in: namespace)
                     .transition(.identity)
             }

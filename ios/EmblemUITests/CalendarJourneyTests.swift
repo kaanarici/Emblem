@@ -108,6 +108,17 @@ final class CalendarJourneyTests: JourneyTestCase {
         XCTAssertLessThan(row("Standup").frame.minY, standup - 40, "A swipe outside the grip stopped scrolling the day")
     }
 
+    func testStretchingAMovedMeetingBeforeUndoExpires() throws {
+        try openDemoDay()
+        stretch(row("Thesis draft"), by: 148)
+        expectLabel(element("calendar-stretch-receipt"), containing: "2 moved")
+        let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.7))
+        right.press(forDuration: 0.02, thenDragTo: right.withOffset(CGVector(dx: 0, dy: -260)), withVelocity: 400,
+                    thenHoldForDuration: 0.4)
+        stretch(row("1:1 with Priya"), by: 40)
+        expectLabel(element("calendar-stretch-receipt"), containing: "until 4:30")
+    }
+
     func testStretchStopsAtAnEventItCannotMove() throws {
         try openDemoDay()
         let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.7))
