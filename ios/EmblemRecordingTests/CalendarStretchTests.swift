@@ -227,6 +227,16 @@ final class CalendarStretchTests: XCTestCase {
         XCTAssertTrue(pressed(thesis, demo).isActive)
     }
 
+    func testPressingAnotherRowMidStretchChangesNothing() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        var phase = pressed(thesis, demo)
+        phase = CalendarStretch.reduce(phase, .drag(2 * Self.quarter, at: start)).0
+        let vendor = event("Vendor call", 11, 30, 30)
+        let (next, effects) = CalendarStretch.reduce(phase, .press(vendor, day(demo)))
+        XCTAssertEqual(next, phase)
+        XCTAssertEqual(effects, [])
+    }
+
     private func stored(_ identifier: String, _ hour: Int, _ minute: Int, _ length: Int) -> CalendarAgendaEvent {
         let start = at(hour, minute)
         return CalendarAgendaEvent(
