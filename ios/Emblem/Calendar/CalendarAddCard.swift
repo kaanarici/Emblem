@@ -215,21 +215,34 @@ struct CalendarDockAccessory: View {
     let onAsk: (String) -> Void
     @Environment(\.openURL) private var openURL
 
+    @ViewBuilder private var stretchUndo: some View {
+        if case .committed(let plan) = feed.stretch {
+            CalendarPill(title: "Undo") { feed.send(.undo(plan.id)) }
+        }
+    }
+
     var body: some View {
         Group {
             if let receipt = CalendarStretchCopy.receipt(feed.stretch, calendar: calendar) {
-                VStack(spacing: 14) {
-                    Text(receipt)
+                if feed.tucked.isEmpty {
+                    let text = Text(receipt)
                         .font(.system(size: 17))
                         .foregroundStyle(Theme.inkSecondary)
                         .multilineTextAlignment(.center)
                         .accessibilityIdentifier("calendar-stretch-receipt")
-                    if case .committed(let plan) = feed.stretch {
-                        CalendarPill(title: "Undo") { feed.send(.undo(plan.id)) }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) {
+                            text.lineLimit(1)
+                            stretchUndo
+                        }
+                        VStack(spacing: 14) {
+                            text
+                            stretchUndo
+                        }
                     }
+                    .padding(.horizontal, CalendarMetrics.edge)
+                    .transition(.opacity.combined(with: .offset(y: 8)))
                 }
-                .padding(.horizontal, CalendarMetrics.edge)
-                .transition(.opacity.combined(with: .offset(y: 8)))
             } else if let result = feed.result {
                 VStack(spacing: 14) {
                     Text(sentence(result.draft))
@@ -260,6 +273,7 @@ struct CalendarDockAccessory: View {
         }
         .animation(.smooth(duration: 0.3), value: feed.result)
         .animation(.smooth(duration: 0.3).delay(feed.stretch.receiptID == nil ? 0 : 0.15), value: feed.stretch.receiptID)
+        .animation(.smooth(duration: 0.3).delay(feed.tucked.isEmpty ? 0.5 : 0), value: feed.tucked.isEmpty)
         .task(id: feed.stretch.receiptID) {
             guard let id = feed.stretch.receiptID else { return }
             let failed = if case .failed = feed.stretch { true } else { false }

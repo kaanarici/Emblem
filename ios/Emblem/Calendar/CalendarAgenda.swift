@@ -159,7 +159,9 @@ final class CalendarAgendaFeed {
         let calendar = period.calendar
         switch period.scope {
         case .day:
-            return CalendarBrief.day(events: events(in: period.interval), todos: todos(in: period.interval),
+            let held = Dictionary(tucked.map { ($0.event.id, $0.event) }) { first, _ in first }
+            return CalendarBrief.day(events: events(in: period.interval).map { held[$0.id] ?? $0 },
+                                     todos: todos(in: period.interval),
                                      day: period.interval, now: now, calendar: calendar)
         case .week:
             let days = (0..<7).compactMap { offset -> (interval: DateInterval, events: [CalendarAgendaEvent])? in
@@ -403,14 +405,13 @@ final class CalendarAgendaFeed {
             if landing?.plan.id == plan.id { withAnimation(motion(CalendarStretch.Metrics.flight)) { landing?.open = false } }
             return
         }
+        guard landing?.plan.id == plan.id else { return }
+        withAnimation(motion(CalendarStretch.Metrics.collapse)) { landing?.open = false }
         let groups = CalendarStretch.landings(plan, reduceMotion: UIAccessibility.isReduceMotionEnabled)
-        for (index, ids) in groups.enumerated() {
-            if index > 0 { try? await Task.sleep(for: .seconds(CalendarStretch.Metrics.stagger)) }
+        for ids in groups {
+            try? await Task.sleep(for: .seconds(CalendarStretch.Metrics.stagger))
             guard landing?.plan.id == plan.id else { return }
-            withAnimation(motion(CalendarStretch.Metrics.flight)) {
-                landing?.landed.formUnion(ids)
-                landing?.open = false
-            }
+            withAnimation(motion(CalendarStretch.Metrics.flight)) { landing?.landed.formUnion(ids) }
         }
     }
 

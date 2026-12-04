@@ -155,7 +155,6 @@ struct CalendarStretchRow: View {
     @GestureState private var dragging = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accent) private var accent
 
     private static let knob = CGPoint(x: CalendarMetrics.content - 10.5, y: 13.5)
 
@@ -177,10 +176,9 @@ struct CalendarStretchRow: View {
                         .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 }
             }
-            .overlay(alignment: .bottom) { chips(block?.tucked ?? []) }
+            .overlay(alignment: .top) { chips(block?.tucked ?? []) }
             .overlay(alignment: .bottomLeading) {
                 ZStack(alignment: .bottomLeading) {
-                    if let open { tag(open.end) }
                     knob(visible: block?.live == true)
                     grabZone
                 }
@@ -217,24 +215,6 @@ struct CalendarStretchRow: View {
             .accessibilityHidden(true)
     }
 
-    private func tag(_ end: Date) -> some View {
-        let parts = CalendarClock.parts(end, calendar: day.calendar)
-        let time = Text(parts.time).font(.system(size: 13, weight: .bold)).monospacedDigit()
-            .foregroundStyle(CalendarMetrics.ink(accent))
-        let meridiem = Text(parts.meridiem.map { " " + $0 } ?? "").font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(Theme.ink)
-        return Text("\(time)\(meridiem)")
-            .contentTransition(.identity)
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.vertical, 3)
-            .frame(minWidth: CalendarMetrics.time, alignment: .leading)
-            .background(Theme.sidebarBackground)
-            .offset(y: 10.5 - Self.knob.y)
-        .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.25))))
-        .accessibilityHidden(true)
-    }
-
     private func chips(_ moves: [CalendarStretchMove]) -> some View {
         VStack(spacing: 6) {
             ForEach(moves, id: \.event.id) { move in
@@ -246,7 +226,7 @@ struct CalendarStretchRow: View {
         }
         .padding(.leading, CalendarMetrics.content - 4)
         .padding(.trailing, 8)
-        .padding(.bottom, 14)
+        .padding(.top, 54)
         .transaction { if feed.landing == nil { $0.animation = nil } }
     }
 
