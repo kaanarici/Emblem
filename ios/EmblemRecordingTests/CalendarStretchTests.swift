@@ -187,6 +187,12 @@ final class CalendarStretchTests: XCTestCase {
         XCTAssertEqual(again.1, [])
     }
 
+    func testPlanStopsHoldingWhenAMeetingArrivesInItsSlot() throws {
+        let plan = try XCTUnwrap(released(quarters: 8).1)
+        XCTAssertTrue(CalendarStretch.holds(plan, in: day(demo)))
+        XCTAssertFalse(CalendarStretch.holds(plan, in: day(demo + [event("Dentist", 14, 0, 30)])))
+    }
+
     func testStaleApplyFromAnOldPlanIsIgnored() throws {
         let (phase, plan) = released(quarters: 8)
         let id = try XCTUnwrap(plan?.id)

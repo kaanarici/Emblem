@@ -153,6 +153,10 @@ enum CalendarStretch {
         return .plan(moves)
     }
 
+    static func holds(_ plan: CalendarStretchPlan, in day: CalendarStretchDay) -> Bool {
+        Self.plan(stretching: plan.event, to: plan.end, in: day) == .plan(plan.moves)
+    }
+
     static func steps(stretching event: CalendarAgendaEvent, in day: CalendarStretchDay)
         -> (steps: [[CalendarStretchMove]], wall: CalendarStretchWall?)
     {

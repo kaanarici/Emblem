@@ -382,7 +382,11 @@ final class CalendarAgendaFeed {
 
     private func commit(_ plan: CalendarStretchPlan) {
         let changes = CalendarStretchChange.forward(plan)
-        guard device.reschedule(changes, skipStale: false) != nil else {
+        let fresh = Calendar.current.dateInterval(of: .day, for: plan.event.start).map {
+            CalendarStretchDay(events: events(in: $0), interval: $0, calendar: .current, now: now)
+        }
+        guard let fresh, CalendarStretch.holds(plan, in: fresh),
+              device.reschedule(changes, skipStale: false) != nil else {
             withAnimation(motion(CalendarStretch.Metrics.flight)) { landing = nil }
             send(.applyFailed(plan.id))
             return
