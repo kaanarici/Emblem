@@ -120,9 +120,19 @@ final class CalendarJourneyTests: JourneyTestCase {
         expectLabel(row("Board sync"), containing: "2:30")
     }
 
-    private func openDemoDay() throws {
+    func testStretchingThroughAnOverlapKeepsTheDrag() throws {
+        try openDemoDay(also: [("Focus block", 10.5, 105)])
+        stretch(row("Thesis draft"), by: 58)
+        expectLabel(element("calendar-stretch-receipt"), containing: "Vendor call")
+        expectLabel(row("Vendor call"), containing: "12:30")
+    }
+
+    private func openDemoDay(also extra: [(String, Double, Int)] = []) throws {
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date())) ?? Date()
-        let server = try StubServer(google: [.init(title: "Board sync", start: tomorrow.addingTimeInterval(14.5 * 3_600))])
+        let google = ([("Board sync", 14.5, 60)] + extra).map { title, hour, minutes in
+            StubServer.GoogleEvent(title: title, start: tomorrow.addingTimeInterval(hour * 3_600), minutes: minutes)
+        }
+        let server = try StubServer(google: google)
         app.resetAuthorizationStatus(for: .calendar)
         launch(server, environment: ["EMBLEM_CALENDAR_DEMO": "1"])
         allowSystemAlert(timeout: 10)

@@ -214,6 +214,7 @@ struct CalendarDayTimeline: View {
                     }
                     .matchedGeometryEffect(id: "stretch:" + event.id, in: actions.namespace,
                                            isSource: feed.landing?.plan.moves.contains { $0.event.id == event.id } ?? false)
+                    .transition(feed.landing == nil && feed.stretch.draft == nil ? .opacity : .identity)
                     .accessibilityActions {
                         if event.movable(now: day.now) {
                             Button("Extend 30 minutes") { feed.extend(event, by: 2, in: day) }

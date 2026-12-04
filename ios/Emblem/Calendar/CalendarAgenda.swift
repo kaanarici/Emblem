@@ -425,7 +425,7 @@ struct CalendarDayPlan {
 
         var id: String {
             switch self {
-            case .events(let events): events.map(\.id).joined(separator: "+")
+            case .events(let events): events.first?.id ?? ""
             case .todo(let todo): todo.id
             case .draft: "draft"
             case .free(let slot): slot.id
