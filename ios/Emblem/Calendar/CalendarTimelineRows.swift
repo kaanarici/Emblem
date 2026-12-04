@@ -62,6 +62,7 @@ struct CalendarEventRow: View {
     let now: Date?
     var emphasized = false
     var compact = false
+    var stretch: CalendarStretchEdge?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accent) private var accent
 
@@ -107,19 +108,32 @@ struct CalendarEventRow: View {
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(2)
-                if let place = event.place {
+                if let place = stretch?.detail ?? event.place {
                     Text(place).font(.system(size: 15)).foregroundStyle(Theme.inkSecondary).lineLimit(1)
+                        .monospacedDigit()
+                        .contentTransition(.identity)
+                        .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 }
             }
             .overlay(alignment: .leading) {
-                Capsule().fill(event.tint).frame(width: 3).padding(.vertical, 2).offset(x: -12)
+                if stretch == nil { Capsule().fill(event.tint).frame(width: 3).padding(.vertical, 2).offset(x: -12) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, CalendarMetrics.content - CalendarMetrics.time)
             .padding(.vertical, emphasized ? 16 : 0)
             .padding(.trailing, 16)
         }
-        .frame(minHeight: height, alignment: .top)
+        .frame(minHeight: height + (stretch?.extra ?? 0), alignment: .top)
+        .overlay(alignment: .leading) {
+            if let stretch {
+                Capsule().fill(event.tint).frame(width: 3).padding(.vertical, 2)
+                    .overlay(alignment: .bottom) {
+                        Circle().fill(event.tint).frame(width: 7, height: 7).opacity(stretch.active ? 0 : 1)
+                    }
+                    .offset(x: CalendarMetrics.content - 12)
+                    .accessibilityHidden(true)
+            }
+        }
         .padding(.vertical, 8)
         .background {
             if emphasized {

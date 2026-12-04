@@ -34,6 +34,7 @@ final class CalendarDeviceSource {
             start: event.startDate, end: event.endDate, isAllDay: event.isAllDay,
             tint: event.calendar.map { Color(cgColor: $0.cgColor) } ?? CalendarAgendaFeed.newEventTint,
             attendees: Array(names.prefix(12)),
+            invited: event.organizer.map { !$0.isCurrentUser } ?? false,
             source: .device(identifier: identifier, editable: event.calendar?.allowsContentModifications ?? false),
             externalID: event.calendarItemExternalIdentifier)
     }
@@ -129,13 +130,39 @@ final class CalendarDeviceSource {
         return (try? store.remove(stored, span: .thisEvent)) != nil
     }
 
+    func reschedule(_ changes: [CalendarStretchChange], skipStale: Bool) -> Set<String>? {
+        var skipped: Set<String> = []
+        do {
+            for change in changes {
+                guard let stored = occurrence(change.identifier, at: change.from), stored.endDate == change.from.end,
+                      stored.calendar?.allowsContentModifications == true else {
+                    guard skipStale else { throw CalendarWriteError.noCalendar }
+                    skipped.insert(change.identifier)
+                    continue
+                }
+                stored.startDate = change.to.start
+                stored.endDate = change.to.end
+                try store.save(stored, span: .thisEvent, commit: false)
+            }
+            try store.commit()
+            return skipped
+        } catch {
+            store.reset()
+            return nil
+        }
+    }
+
     private func occurrence(of event: CalendarAgendaEvent) -> EKEvent? {
         guard case .device(let identifier, true) = event.source else { return nil }
-        let predicate = store.predicateForEvents(withStart: event.start.addingTimeInterval(-1),
-                                                 end: event.end.addingTimeInterval(1), calendars: nil)
+        return occurrence(identifier, at: event.interval) ?? store.event(withIdentifier: identifier)
+    }
+
+    private func occurrence(_ identifier: String, at interval: DateInterval) -> EKEvent? {
+        let predicate = store.predicateForEvents(withStart: interval.start.addingTimeInterval(-1),
+                                                 end: interval.end.addingTimeInterval(1), calendars: nil)
         return store.events(matching: predicate).first {
-            ($0.eventIdentifier ?? $0.calendarItemIdentifier) == identifier && $0.startDate == event.start
-        } ?? store.event(withIdentifier: identifier)
+            ($0.eventIdentifier ?? $0.calendarItemIdentifier) == identifier && $0.startDate == interval.start
+        }
     }
 }
 
